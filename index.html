@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Handchord — 手のパターンで奏でるシンセ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #12151a;
+    --panel: #1a1e25;
+    --panel-2: #20252d;
+    --line: #2c313a;
+    --text: #e9e7df;
+    --muted: #7c8492;
+    --cyan: #4fd1c5;
+    --cyan-dim: #2a5a56;
+    --amber: #e8a33d;
+    --amber-dim: #5c4420;
+    --red: #d9695f;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0; height:100%;
+    background:
+      radial-gradient(1200px 600px at 20% -10%, #1b2028 0%, transparent 60%),
+      radial-gradient(1000px 500px at 100% 110%, #1a1f25 0%, transparent 55%),
+      var(--bg);
+    color:var(--text);
+    font-family:'Space Grotesk', sans-serif;
+  }
+  .mono{ font-family:'JetBrains Mono', monospace; }
+
+  .wrap{
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 28px 18px 60px;
+  }
+
+  header{
+    display:flex; align-items:baseline; justify-content:space-between;
+    gap: 12px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 16px;
+    margin-bottom: 20px;
+  }
+  h1{
+    font-size: 22px; font-weight:700; letter-spacing: 0.01em; margin:0;
+  }
+  h1 span{ color: var(--muted); font-weight:500; font-size: 14px; display:block; margin-top:4px; font-family:'JetBrains Mono',monospace; letter-spacing:0; }
+  .badge{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11px; color: var(--muted);
+    border:1px solid var(--line); border-radius: 999px;
+    padding: 5px 10px;
+  }
+
+  .stage{
+    position:relative;
+    border-radius: 18px;
+    background: linear-gradient(180deg, #1c2129, #171b21);
+    border: 1px solid var(--line);
+    padding: 14px;
+    box-shadow: 0 20px 50px -25px rgba(0,0,0,0.7), inset 0 0 0 1px rgba(255,255,255,0.02);
+  }
+
+  .screen{
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #05070a;
+    border: 1px solid #0e1116;
+  }
+  .screen video, .screen canvas{
+    position:absolute; top:0; left:0; width:100%; height:100%;
+    transform: scaleX(-1);
+  }
+  .screen video{ object-fit: cover; filter: saturate(0.75) brightness(0.85) contrast(1.05); }
+  .screen canvas{ pointer-events:none; }
+
+  .screen .vignette{
+    position:absolute; inset:0; pointer-events:none;
+    box-shadow: inset 0 0 90px 20px rgba(0,0,0,0.65);
+  }
+  .screen .scan{
+    position:absolute; inset:0; pointer-events:none; mix-blend-mode: overlay;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,0.035) 0px, rgba(255,255,255,0.035) 1px, transparent 1px, transparent 3px);
+    opacity:0.5;
+  }
+
+  .overlay-msg{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    flex-direction:column; gap:14px; text-align:center; padding: 24px;
+    background: rgba(5,7,10,0.55);
+  }
+  .overlay-msg p{ color: var(--muted); max-width: 380px; line-height:1.6; font-size:13px; margin:0;}
+  button#startBtn{
+    font-family:'JetBrains Mono', monospace;
+    background: var(--amber); color:#1a1204; border:none;
+    font-weight:700; font-size: 14px; letter-spacing:0.02em;
+    padding: 13px 26px; border-radius: 999px; cursor:pointer;
+    box-shadow: 0 8px 24px -8px rgba(232,163,61,0.6);
+  }
+  button#startBtn:hover{ filter: brightness(1.08); }
+  button#startBtn:active{ transform: translateY(1px); }
+
+  .status-line{
+    position:absolute; left:12px; bottom:12px;
+    font-family:'JetBrains Mono', monospace; font-size:11px;
+    color: var(--muted); background: rgba(5,7,10,0.55);
+    padding: 5px 10px; border-radius:6px; border:1px solid rgba(255,255,255,0.06);
+  }
+
+  /* patch bay */
+  .patchbay{
+    margin-top: 16px;
+    display:grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .hand-panel{
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 14px 10px;
+  }
+  .hand-panel .label{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11px; letter-spacing:0.06em; text-transform:uppercase;
+    color: var(--muted); margin-bottom: 10px; display:flex; justify-content:space-between; align-items:center;
+  }
+  .hand-panel.left .label .dot{ background: var(--cyan); }
+  .hand-panel.right .label .dot{ background: var(--amber); }
+  .label .dot{ width:7px; height:7px; border-radius:50%; display:inline-block; margin-right:6px; box-shadow: 0 0 8px 1px currentColor; }
+
+  .fingers{ display:flex; gap:8px; }
+  .finger{
+    flex:1; display:flex; flex-direction:column; align-items:center; gap:6px;
+  }
+  .finger .led{
+    width:100%; height: 34px; border-radius:7px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    transition: background 0.12s, box-shadow 0.12s, border-color 0.12s;
+  }
+  .hand-panel.left .finger .led.on{ background: var(--cyan); border-color: var(--cyan); box-shadow: 0 0 14px 2px rgba(79,209,197,0.55); }
+  .hand-panel.right .finger .led.on{ background: var(--amber); border-color: var(--amber); box-shadow: 0 0 14px 2px rgba(232,163,61,0.55); }
+  .finger .fname{ font-size:9px; color:var(--muted); font-family:'JetBrains Mono',monospace; }
+  .finger .role{ font-size:9px; color:var(--muted); font-family:'JetBrains Mono',monospace; opacity:0.7; }
+
+  /* readout */
+  .readout{
+    margin-top: 12px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 18px 20px;
+    display:flex; align-items:center; justify-content:space-between; gap: 20px; flex-wrap:wrap;
+  }
+  .readout .chordname{
+    font-size: 34px; font-weight:700; letter-spacing:0.01em;
+    min-width: 140px;
+  }
+  .readout .chordname.muted{ color: var(--muted); font-size:20px; font-weight:500; }
+  .notes-row{ display:flex; gap:8px; flex-wrap:wrap; }
+  .note-chip{
+    font-family:'JetBrains Mono', monospace; font-size:12px;
+    border:1px solid var(--line); background: var(--panel-2);
+    padding: 6px 10px; border-radius: 8px; color: var(--muted);
+  }
+  .note-chip.active{ color:#0e0a02; background: var(--amber); border-color: var(--amber); }
+  .note-chip.bass.active{ color:#04231f; background: var(--cyan); border-color: var(--cyan); }
+
+  .legend{
+    margin-top: 14px;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11.5px; color: var(--muted);
+    line-height: 1.9;
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+  }
+  .legend b{ color: var(--text); font-weight:600; }
+  .legend .k{ color: var(--cyan); }
+  .legend .k2{ color: var(--amber); }
+
+  footer{
+    margin-top: 22px; font-size: 11px; color: var(--muted);
+    font-family:'JetBrains Mono', monospace; text-align:center;
+  }
+
+  @media (max-width: 640px){
+    .patchbay{ grid-template-columns: 1fr; }
+    .readout{ flex-direction:column; align-items:flex-start; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>HANDCHORD<span>両手の指のかたちでコードを鳴らす、カメラ・シンセサイザー</span></h1>
+    <div class="badge">WebAudio + MediaPipe Hands</div>
+  </header>
+
+  <div class="stage">
+    <div class="screen" id="screen">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div class="vignette"></div>
+      <div class="scan"></div>
+      <div class="status-line" id="statusLine">カメラ待機中</div>
+      <div class="overlay-msg" id="startOverlay">
+        <div style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted);letter-spacing:0.08em;">TAP TO BEGIN</div>
+        <button id="startBtn">カメラとサウンドを開始</button>
+        <p>内カメラで両手を映します。左手でルート音、右手で和音の構成音を選びます。カメラ映像はこの端末内でのみ処理され、外部には送信されません。</p>
+      </div>
+    </div>
+
+    <div class="patchbay">
+      <div class="hand-panel left">
+        <div class="label"><span><span class="dot"></span>LEFT HAND — ROOT</span><span id="leftRootLabel" class="mono">—</span></div>
+        <div class="fingers" id="leftFingers"></div>
+      </div>
+      <div class="hand-panel right">
+        <div class="label"><span><span class="dot"></span>RIGHT HAND — CHORD TONES</span><span id="rightCountLabel" class="mono">—</span></div>
+        <div class="fingers" id="rightFingers"></div>
+      </div>
+    </div>
+
+    <div class="readout">
+      <div class="chordname muted" id="chordName">SILENCE</div>
+      <div class="notes-row" id="notesRow"></div>
+    </div>
+
+    <div class="legend">
+      <div><b>左手</b>：立てた指の<span class="k">本数(1〜5)</span>でルート音を選択 → 1=C 2=D 3=E 4=F 5=G（Cメジャースケール上のダイアトニックコードになります）</div>
+      <div><b>右手</b>：<span class="k2">親指=ルート／人差指=3度／中指=5度／薬指=7度／小指=9度</span>を個別にON/OFF。立てた指だけが音として重なり、コードを構成します</div>
+      <div>例）左手を4本(F)、右手で親指+人差指+中指を立てる → <b>F△（Fメジャートライアド）</b>が鳴ります</div>
+    </div>
+  </div>
+
+  <footer>手を握るとミュートになります。両手がカメラに映っている必要があります。</footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script>
+(function(){
+  "use strict";
+
+  /* ---------------- constants ---------------- */
+  const FINGER_DEFS = [
+    { key:'thumb',  tip:4,  base:2,  name:'THUMB',  role:'Root' },
+    { key:'index',  tip:8,  base:6,  name:'INDEX',  role:'3rd'  },
+    { key:'middle', tip:12, base:10, name:'MIDDLE', role:'5th'  },
+    { key:'ring',   tip:16, base:14, name:'RING',   role:'7th'  },
+    { key:'pinky',  tip:20, base:18, name:'PINKY',  role:'9th'  },
+  ];
+  const CHORD_STEPS = { thumb:0, index:2, middle:4, ring:6, pinky:8 };
+  const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+  const HAND_CONNECTIONS = [
+    [0,1],[1,2],[2,3],[3,4],
+    [0,5],[5,6],[6,7],[7,8],
+    [5,9],[9,10],[10,11],[11,12],
+    [9,13],[13,14],[14,15],[15,16],
+    [13,17],[17,18],[18,19],[19,20],
+    [0,17]
+  ];
+  const ROOT_LETTERS = ['C','D','E','F','G'];
+
+  /* ---------------- DOM ---------------- */
+  const videoEl = document.getElementById('video');
+  const canvasEl = document.getElementById('overlay');
+  const ctx = canvasEl.getContext('2d');
+  const startOverlay = document.getElementById('startOverlay');
+  const startBtn = document.getElementById('startBtn');
+  const statusLine = document.getElementById('statusLine');
+  const leftFingersEl = document.getElementById('leftFingers');
+  const rightFingersEl = document.getElementById('rightFingers');
+  const leftRootLabel = document.getElementById('leftRootLabel');
+  const rightCountLabel = document.getElementById('rightCountLabel');
+  const chordNameEl = document.getElementById('chordName');
+  const notesRowEl = document.getElementById('notesRow');
+
+  // build finger LED rows
+  function buildFingerRow(container){
+    FINGER_DEFS.forEach(f=>{
+      const el = document.createElement('div');
+      el.className = 'finger';
+      el.innerHTML = `<div class="led" data-key="${f.key}"></div><div class="fname">${f.name}</div><div class="role">${f.role}</div>`;
+      container.appendChild(el);
+    });
+  }
+  buildFingerRow(leftFingersEl);
+  buildFingerRow(rightFingersEl);
+
+  /* ---------------- audio ---------------- */
+  let audioCtx = null;
+  const VOICE_KEYS = ['bass','thumb','index','middle','ring','pinky'];
+  const voices = {};
+  let masterGain, filterNode, delayNode, feedbackGain, delayWet;
+
+  function midiToFreq(m){ return 440 * Math.pow(2, (m-69)/12); }
+  function midiToName(m){
+    const n = NOTE_NAMES[((Math.round(m)%12)+12)%12];
+    const oct = Math.floor(Math.round(m)/12) - 1;
+    return n + oct;
+  }
+  function scaleDegreeToMidi(baseOffsetSemitones, degreeAbs){
+    const offsets = [0,2,4,5,7,9,11];
+    const oct = Math.floor(degreeAbs/7);
+    const deg = ((degreeAbs % 7) + 7) % 7;
+    return 60 + baseOffsetSemitones + oct*12 + offsets[deg];
+  }
+
+  function initAudio(){
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.85;
+
+    filterNode = audioCtx.createBiquadFilter();
+    filterNode.type = 'lowpass';
+    filterNode.frequency.value = 3200;
+    filterNode.Q.value = 0.4;
+
+    delayNode = audioCtx.createDelay(1.0);
+    delayNode.delayTime.value = 0.29;
+    feedbackGain = audioCtx.createGain();
+    feedbackGain.gain.value = 0.28;
+    delayWet = audioCtx.createGain();
+    delayWet.gain.value = 0.22;
+
+    filterNode.connect(masterGain);
+    masterGain.connect(audioCtx.destination);
+
+    filterNode.connect(delayNode);
+    delayNode.connect(feedbackGain);
+    feedbackGain.connect(delayNode);
+    delayNode.connect(delayWet);
+    delayWet.connect(audioCtx.destination);
+
+    VOICE_KEYS.forEach(key=>{
+      const isBass = key === 'bass';
+      const osc1 = audioCtx.createOscillator();
+      const osc2 = audioCtx.createOscillator();
+      osc1.type = isBass ? 'sawtooth' : 'triangle';
+      osc2.type = 'sine';
+      osc2.detune.value = 6;
+      const gain = audioCtx.createGain();
+      gain.gain.value = 0;
+      osc1.connect(gain);
+      osc2.connect(gain);
+      gain.connect(filterNode);
+      const now = audioCtx.currentTime;
+      const startFreq = isBass ? 130.81 : 261.63;
+      osc1.frequency.value = startFreq;
+      osc2.frequency.value = startFreq;
+      osc1.start(now);
+      osc2.start(now);
+      voices[key] = { osc1, osc2, gain, active:false, targetFreq:startFreq };
+    });
+  }
+
+  function setVoice(key, active, freq){
+    const v = voices[key];
+    if(!v || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    if(freq && Math.abs(v.targetFreq - freq) > 0.01){
+      v.targetFreq = freq;
+      v.osc1.frequency.setTargetAtTime(freq, now, 0.06);
+      v.osc2.frequency.setTargetAtTime(freq, now, 0.06);
+    }
+    if(active !== v.active){
+      v.active = active;
+      const target = active ? (key==='bass' ? 0.5 : 0.16) : 0.0;
+      v.gain.gain.cancelScheduledValues(now);
+      v.gain.gain.setTargetAtTime(target, now, active ? 0.04 : 0.18);
+    }
+  }
+
+  /* ---------------- finger extension detection ---------------- */
+  function dist(a,b){
+    const dx=a.x-b.x, dy=a.y-b.y, dz=(a.z||0)-(b.z||0);
+    return Math.sqrt(dx*dx+dy*dy+dz*dz);
+  }
+  function computeExtended(landmarks){
+    const wrist = landmarks[0];
+    const out = {};
+    FINGER_DEFS.forEach(f=>{
+      const dTip = dist(wrist, landmarks[f.tip]);
+      const dBase = dist(wrist, landmarks[f.base]);
+      out[f.key] = dTip > dBase * 1.18;
+    });
+    return out;
+  }
+
+  /* ---------------- stabilization (debounce) ---------------- */
+  const stableState = {
+    left: { thumb:false, index:false, middle:false, ring:false, pinky:false },
+    right:{ thumb:false, index:false, middle:false, ring:false, pinky:false }
+  };
+  const counters = { left:{}, right:{} };
+  FINGER_DEFS.forEach(f=>{ counters.left[f.key]=0; counters.right[f.key]=0; });
+  const STABLE_FRAMES = 3;
+  let leftPresent = false, rightPresent = false;
+  let leftAbsentCount = 0, rightAbsentCount = 0;
+  const PRESENCE_GRACE = 6;
+
+  function stabilize(side, raw){
+    FINGER_DEFS.forEach(f=>{
+      const key = f.key;
+      const cur = stableState[side][key];
+      if(raw[key] === cur){
+        counters[side][key] = 0;
+      } else {
+        counters[side][key]++;
+        if(counters[side][key] >= STABLE_FRAMES){
+          stableState[side][key] = raw[key];
+          counters[side][key] = 0;
+        }
+      }
+    });
+  }
+
+  /* ---------------- UI update ---------------- */
+  function updateFingerLeds(side, container){
+    FINGER_DEFS.forEach(f=>{
+      const led = container.querySelector(`.led[data-key="${f.key}"]`);
+      if(led) led.classList.toggle('on', !!stableState[side][f.key]);
+    });
+  }
+
+  function countExtended(side){
+    return FINGER_DEFS.reduce((n,f)=> n + (stableState[side][f.key] ? 1 : 0), 0);
+  }
+
+  function updateSoundAndReadout(){
+    updateFingerLeds('left', leftFingersEl);
+    updateFingerLeds('right', rightFingersEl);
+
+    const leftCount = leftPresent ? countExtended('left') : 0;
+    const rootIdx = (leftPresent && leftCount >= 1 && leftCount <= 5) ? (leftCount - 1) : null;
+
+    leftRootLabel.textContent = (rootIdx !== null) ? ROOT_LETTERS[rootIdx] : (leftPresent ? '—' : 'NO HAND');
+    rightCountLabel.textContent = rightPresent ? (countExtended('right') + ' fingers') : 'NO HAND';
+
+    // bass voice
+    if(audioCtx){
+      if(rootIdx !== null){
+        const bassMidi = scaleDegreeToMidi(-24, rootIdx);
+        setVoice('bass', true, midiToFreq(bassMidi));
+      } else {
+        setVoice('bass', false);
+      }
+    }
+
+    const activeNotes = []; // {label, midi, role}
+    FINGER_DEFS.forEach(f=>{
+      const key = f.key;
+      const wantActive = rootIdx !== null && rightPresent && stableState.right[key];
+      let freq = null, midi = null;
+      if(wantActive){
+        midi = scaleDegreeToMidi(-12, rootIdx + CHORD_STEPS[key]);
+        freq = midiToFreq(midi);
+        activeNotes.push({ label: midiToName(midi), role: f.role });
+      }
+      if(audioCtx) setVoice(key, wantActive, freq);
+    });
+
+    // readout
+    notesRowEl.innerHTML = '';
+    if(rootIdx !== null){
+      const bassMidi = scaleDegreeToMidi(-24, rootIdx);
+      const chip = document.createElement('div');
+      chip.className = 'note-chip bass active';
+      chip.textContent = midiToName(bassMidi) + ' (bass)';
+      notesRowEl.appendChild(chip);
+    }
+    FINGER_DEFS.forEach(f=>{
+      const isOn = rootIdx !== null && rightPresent && stableState.right[f.key];
+      const chip = document.createElement('div');
+      chip.className = 'note-chip' + (isOn ? ' active' : '');
+      if(isOn){
+        const midi = scaleDegreeToMidi(-12, rootIdx + CHORD_STEPS[f.key]);
+        chip.textContent = midiToName(midi) + ' · ' + f.role;
+      } else {
+        chip.textContent = f.role;
+      }
+      notesRowEl.appendChild(chip);
+    });
+
+    if(rootIdx === null || activeNotes.length === 0){
+      if(rootIdx === null){
+        chordNameEl.className = 'chordname muted';
+        chordNameEl.textContent = leftPresent ? 'ROOT未選択' : 'SILENCE';
+      } else {
+        chordNameEl.className = 'chordname muted';
+        chordNameEl.textContent = ROOT_LETTERS[rootIdx] + ' (bass only)';
+      }
+    } else {
+      chordNameEl.className = 'chordname';
+      const names = activeNotes.map(n=>n.label).join(' · ');
+      chordNameEl.textContent = names;
+    }
+
+    statusLine.textContent =
+      (leftPresent ? '左手 OK' : '左手 なし') + ' / ' + (rightPresent ? '右手 OK' : '右手 なし');
+  }
+
+  /* ---------------- drawing ---------------- */
+  function resizeCanvas(){
+    canvasEl.width = videoEl.videoWidth || 640;
+    canvasEl.height = videoEl.videoHeight || 480;
+  }
+
+  function drawHand(landmarks, color){
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    HAND_CONNECTIONS.forEach(([a,b])=>{
+      const p1 = landmarks[a], p2 = landmarks[b];
+      ctx.moveTo(p1.x*canvasEl.width, p1.y*canvasEl.height);
+      ctx.lineTo(p2.x*canvasEl.width, p2.y*canvasEl.height);
+    });
+    ctx.stroke();
+    ctx.fillStyle = color;
+    landmarks.forEach(p=>{
+      ctx.beginPath();
+      ctx.arc(p.x*canvasEl.width, p.y*canvasEl.height, 3.2, 0, Math.PI*2);
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  /* ---------------- mediapipe hands ---------------- */
+  let hands;
+  function initHands(){
+    hands = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+    hands.setOptions({
+      maxNumHands: 2,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.6,
+      minTrackingConfidence: 0.6,
+      selfieMode: false
+    });
+    hands.onResults(onResults);
+  }
+
+  function onResults(results){
+    if(canvasEl.width !== videoEl.videoWidth && videoEl.videoWidth){
+      resizeCanvas();
+    }
+    ctx.clearRect(0,0,canvasEl.width, canvasEl.height);
+
+    let sawLeft = false, sawRight = false;
+
+    if(results.multiHandLandmarks && results.multiHandedness){
+      results.multiHandLandmarks.forEach((landmarks, i)=>{
+        const handedness = results.multiHandedness[i];
+        const label = handedness.label || handedness.categoryName || '';
+        const raw = computeExtended(landmarks);
+        if(label === 'Left'){
+          sawLeft = true;
+          stabilize('left', raw);
+          drawHand(landmarks, 'rgba(79,209,197,0.9)');
+        } else if(label === 'Right'){
+          sawRight = true;
+          stabilize('right', raw);
+          drawHand(landmarks, 'rgba(232,163,61,0.9)');
+        }
+      });
+    }
+
+    // presence with small grace period to avoid flicker on brief occlusion
+    if(sawLeft){ leftPresent = true; leftAbsentCount = 0; }
+    else { leftAbsentCount++; if(leftAbsentCount > PRESENCE_GRACE) leftPresent = false; }
+
+    if(sawRight){ rightPresent = true; rightAbsentCount = 0; }
+    else { rightAbsentCount++; if(rightAbsentCount > PRESENCE_GRACE) rightPresent = false; }
+
+    updateSoundAndReadout();
+  }
+
+  /* ---------------- camera loop ---------------- */
+  let running = false;
+  async function renderLoop(){
+    if(!running) return;
+    if(videoEl.readyState >= 2){
+      await hands.send({ image: videoEl });
+    }
+    requestAnimationFrame(renderLoop);
+  }
+
+  async function start(){
+    startBtn.disabled = true;
+    startBtn.textContent = '起動中…';
+    try{
+      initAudio();
+      if(audioCtx.state === 'suspended'){ await audioCtx.resume(); }
+
+      initHands();
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width:{ ideal:640 }, height:{ ideal:480 } },
+        audio: false
+      });
+      videoEl.srcObject = stream;
+      await videoEl.play();
+      resizeCanvas();
+
+      running = true;
+      startOverlay.style.display = 'none';
+      requestAnimationFrame(renderLoop);
+    } catch(err){
+      console.error(err);
+      startBtn.disabled = false;
+      startBtn.textContent = 'カメラとサウンドを開始';
+      alert('カメラまたはマイクへのアクセスが許可されませんでした。ブラウザの権限設定を確認してください。\n\n' + err.message);
+    }
+  }
+
+  startBtn.addEventListener('click', start);
+})();
+</script>
+</body>
+</html>
